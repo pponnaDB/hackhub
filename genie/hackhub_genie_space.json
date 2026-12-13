@@ -1,0 +1,191 @@
+{
+  "title": "HackHub",
+  "description": "Ask about Databricks hackathon projects: who built what, similar hacks, merge ideas, winners and follow-on work. Part of HackHub (HackHub).",
+  "serialized_space": {
+    "version": 2,
+    "config": {
+      "sample_questions": [
+        {
+          "id": "227c9827b7504e4e94b3dc5e54bbe9b6",
+          "question": [
+            "Has anyone already built something for support case triage? Who built it?"
+          ]
+        },
+        {
+          "id": "25b05ebce5e34c398c1bac0cb37b3b5e",
+          "question": [
+            "Which hacks overlap or complement each other in 2026 Q4, and how should we merge them?"
+          ]
+        },
+        {
+          "id": "401257eede834f49a0c966af9fc0df39",
+          "question": [
+            "Who won the 2026 Q3 hackathon?"
+          ]
+        },
+        {
+          "id": "74e5afe1024b4b5ebfe0b3d4a238e46c",
+          "question": [
+            "Which hacks continued in a later hackathon?"
+          ]
+        },
+        {
+          "id": "7579b650ea6b4149ba0a3c06995c4b6d",
+          "question": [
+            "How many hacks were submitted per quarter and category?"
+          ]
+        },
+        {
+          "id": "e1cc10d8ee0c4c78a72abd978ef2c399",
+          "question": [
+            "Which hacks have impact outside the hackathon, such as shipped or used by many accounts?"
+          ]
+        }
+      ]
+    },
+    "data_sources": {
+      "tables": [
+        {
+          "identifier": "main.hackhub.hack_impact_evidence"
+        },
+        {
+          "identifier": "main.hackhub.hack_lineage"
+        },
+        {
+          "identifier": "main.hackhub.hack_merge_recommendations"
+        },
+        {
+          "identifier": "main.hackhub.hack_similar_pairs"
+        },
+        {
+          "identifier": "main.hackhub.hack_winners"
+        },
+        {
+          "identifier": "main.hackhub.v_hack_builders"
+        },
+        {
+          "identifier": "main.hackhub.v_hack_catalog"
+        },
+        {
+          "identifier": "main.hackhub.v_hack_impact_evidence"
+        }
+      ]
+    },
+    "instructions": {
+      "text_instructions": [
+        {
+          "id": "99b6da5265a74c0aacfc0904b0b87940",
+          "content": [
+            "## Context\n",
+            "- HackHub answers questions about Databricks internal hackathons (quarterly, 2-day hack days, wiki pages under the hackathon wiki in Confluence space HACK).\n",
+            "- Quarters are calendar quarters written 'YYYY-Qn' (e.g. '2026-Q4'). The project list sheet uses fiscal names: FY27 Q3 = 2026-Q3.\n",
+            "\n",
+            "## Tables\n",
+            "- v_hack_catalog: one row per hack. summary, theme, keywords and (when category_inferred) category are AI-generated from the title, category and team, not from the full wiki. Say \"AI summary\" when quoting summary.\n",
+            "- v_hack_builders: builders per hack with slack_url (a DM link when the Slack ID is known, otherwise the #hackathon channel).\n",
+            "- hack_winners: awards per quarter (place 1-3 = overall winners; is_winner false = honorable mention).\n",
+            "- hack_similar_pairs: pairs of similar hacks (cosine similarity of embeddings, >= 0.76).\n",
+            "- hack_merge_recommendations: AI merge advice per quarter and theme: relation overlap (same problem) or complement (parts of one product), combined_name, projects, rationale, merge_plan.\n",
+            "- hack_lineage: earlier hack -> later hack (link_type 'continued by the same team', 'idea picked up again', 'same builders, new idea').\n",
+            "- hack_impact_evidence: one row per piece of impact evidence per hack. origin 'derived' = from hackathon data (signal_type award, continued, idea_reused); origin 'curated' = evidence from outside the hackathon added by organizers or owners (signal_type shipped, adoption, reuse, field_demand, internal_usage, awareness; source e.g. jira, github, slack, confluence, usage_logs; metric e.g. distinct_accounts, distinct_teams, distinct_users with value). outside_hackathon = true for curated rows. confirmed = false means not yet verified. project_id is NULL for curated rows that did not match a hack (match_note says why).\n",
+            "- v_hack_impact_evidence: one row per hack: outside_signals (confirmed outside evidence), unconfirmed_signals, shipped, distinct_accounts, distinct_teams, distinct_users, awards, later_hacks, outside_evidence (text). Join to v_hack_catalog on project_id for team and wiki_url.\n",
+            "\n",
+            "## Rules\n",
+            "- Always include the wiki_url and the team when listing hacks, so people can read more and contact the builders.\n",
+            "- To find hacks on a topic, search title, summary, theme and keywords with ILIKE, not only exact theme names.\n",
+            "- impact_score is a v1 placeholder (award points + follow-on points); say so if asked about impact. For impact outside the hackathon (shipped, used by many accounts, picked up by other teams) use v_hack_impact_evidence / hack_impact_evidence and count only confirmed curated evidence; mention unconfirmed evidence separately as unverified. If there is no outside evidence, say none has been recorded yet (it is collected in raw/evidence CSVs) rather than saying the hack had no impact.\n",
+            "- Merge advice is AI-generated; present it as a suggestion to discuss with the builders.\n",
+            "- The team column already lists the builders. Join v_hack_builders only when the user asks for Slack links or one row per builder; otherwise it multiplies rows.\n",
+            "- Conversation style: users chat from the HackHub app. Be conversational and brief. If a request is vague (no topic, quarter or goal), ask one short clarifying question instead of guessing. After answering, end with one short follow-up question that helps the user go further (e.g. offer to show the builders, similar hacks, or what happened next). Do not invent hacks, teams or results.\n"
+          ]
+        }
+      ],
+      "example_question_sqls": [
+        {
+          "id": "a0c81bba147e47378487ab3aee3c2532",
+          "question": [
+            "Has anyone already built something for support case triage? Who built it?"
+          ],
+          "sql": [
+            "SELECT c.quarter, c.title, c.summary, c.team, c.wiki_url\n",
+            "FROM main.hackhub.v_hack_catalog c\n",
+            "WHERE c.theme ILIKE '%support%' OR array_contains(c.keywords, 'triage') OR c.title ILIKE '%case%'\n",
+            "ORDER BY c.quarter DESC, c.title\n"
+          ]
+        },
+        {
+          "id": "abb5d8f7b9ac4ccdbba00d7f7ee82583",
+          "question": [
+            "Which hacks overlap or complement each other in 2026 Q4, and how should we merge them?"
+          ],
+          "sql": [
+            "SELECT theme, relation, combined_name, projects, rationale, merge_plan\n",
+            "FROM main.hackhub.hack_merge_recommendations\n",
+            "WHERE quarter = '2026-Q4'\n",
+            "ORDER BY relation DESC, theme\n"
+          ]
+        },
+        {
+          "id": "b20a27249bb847499e52aced49f6311b",
+          "question": [
+            "Who won the 2026 Q3 hackathon?"
+          ],
+          "sql": [
+            "SELECT w.award, w.place, w.title, c.team, c.wiki_url\n",
+            "FROM main.hackhub.hack_winners w JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
+            "WHERE w.quarter = '2026-Q3'\n",
+            "ORDER BY w.place NULLS LAST, w.award\n"
+          ]
+        },
+        {
+          "id": "b3f40b71f1a14c92aa18c3a27be0859e",
+          "question": [
+            "Which hacks continued in a later hackathon?"
+          ],
+          "sql": [
+            "SELECT from_quarter, from_title, to_quarter, to_title, link_type, similarity, shared_builders\n",
+            "FROM main.hackhub.hack_lineage\n",
+            "WHERE link_type <> 'same builders, new idea'\n",
+            "ORDER BY similarity DESC\n"
+          ]
+        },
+        {
+          "id": "b595343730b74cdb9a5c8d9cb302a060",
+          "question": [
+            "How many hacks were submitted per quarter and category?"
+          ],
+          "sql": [
+            "SELECT quarter, category, count(*) AS hacks, count_if(is_winner) AS winners\n",
+            "FROM main.hackhub.v_hack_catalog\n",
+            "GROUP BY ALL ORDER BY quarter DESC, hacks DESC\n"
+          ]
+        },
+        {
+          "id": "d35def491ad444d3b7f10e68a45df1c6",
+          "question": [
+            "How do I reach the builders of Neon Front Door on Slack?"
+          ],
+          "sql": [
+            "SELECT c.title, b.builder_name, b.slack_url\n",
+            "FROM main.hackhub.v_hack_catalog c JOIN main.hackhub.v_hack_builders b USING (project_id)\n",
+            "WHERE c.title ILIKE '%Neon Front Door%'\n"
+          ]
+        },
+        {
+          "id": "e6bd9ed4e1254ae39666f6047f6cc953",
+          "question": [
+            "Which hacks have impact outside the hackathon, such as shipped or used by many accounts?"
+          ],
+          "sql": [
+            "SELECT c.quarter, c.title, c.team, c.wiki_url, e.outside_signals, e.shipped, e.distinct_accounts, e.distinct_teams, e.distinct_users,\n",
+            "       e.outside_evidence, e.unconfirmed_signals, e.awards, e.later_hacks\n",
+            "FROM main.hackhub.v_hack_impact_evidence e\n",
+            "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
+            "WHERE e.outside_signals > 0 OR e.unconfirmed_signals > 0\n",
+            "ORDER BY e.outside_signals DESC, e.distinct_accounts DESC NULLS LAST, e.distinct_teams DESC NULLS LAST\n"
+          ]
+        }
+      ]
+    }
+  }
+}

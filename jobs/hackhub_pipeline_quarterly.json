@@ -1,0 +1,30 @@
+{
+  "description": "HackHub: rebuild hackathon tables, AI enrichment, merge advice, lineage and impact. Runs Jan/Apr/Jul/Oct 1 at 6:00 AM ET; first run Jan 1, 2027.",
+  "email_notifications": {},
+  "format": "MULTI_TASK",
+  "max_concurrent_runs": 1,
+  "name": "hackhub_pipeline_quarterly",
+  "queue": {
+    "enabled": true
+  },
+  "schedule": {
+    "pause_status": "UNPAUSED",
+    "quartz_cron_expression": "0 0 6 1 1,4,7,10 ? *",
+    "timezone_id": "America/New_York"
+  },
+  "tasks": [
+    {
+      "disabled": false,
+      "email_notifications": {},
+      "notebook_task": {
+        "notebook_path": "/Workspace/<path-to-repo>/pipeline/hackhub_pipeline",
+        "source": "WORKSPACE"
+      },
+      "run_if": "ALL_SUCCESS",
+      "task_key": "notebook_task_hackhub_pipeline",
+      "timeout_seconds": 0
+    }
+  ],
+  "timeout_seconds": 0,
+  "webhook_notifications": {}
+}

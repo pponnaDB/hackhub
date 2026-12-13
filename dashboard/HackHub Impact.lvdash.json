@@ -1,0 +1,2129 @@
+{
+  "datasets": [
+    {
+      "name": "hacks",
+      "displayName": "Hacks (metric view)",
+      "config": {
+        "version": "1.1",
+        "source": "main.hackhub.v_hack_catalog",
+        "dimensions": [
+          {
+            "name": "Quarter",
+            "expr": "quarter"
+          },
+          {
+            "name": "Category",
+            "expr": "category"
+          },
+          {
+            "name": "Theme",
+            "expr": "theme"
+          },
+          {
+            "name": "Winner",
+            "expr": "CASE WHEN is_winner THEN 'Winner' ELSE 'Not a winner' END"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Hacks",
+            "expr": "COUNT(1)"
+          },
+          {
+            "name": "Winners",
+            "expr": "COUNT(1) FILTER (WHERE is_winner)"
+          },
+          {
+            "name": "Hacks with follow-on",
+            "expr": "COUNT(1) FILTER (WHERE follow_on IS NOT NULL)"
+          },
+          {
+            "name": "Themes",
+            "expr": "COUNT(DISTINCT theme)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hack_list",
+      "displayName": "Hack list",
+      "queryLines": [
+        "SELECT quarter, title, category, theme, summary, team, wiki_url, coalesce(awards, '') AS awards\n",
+        "FROM main.hackhub.v_hack_catalog"
+      ]
+    },
+    {
+      "name": "merge",
+      "displayName": "Merge recommendations",
+      "queryLines": [
+        "SELECT quarter, theme, relation, combined_name, array_join(projects, ' + ') AS projects, rationale, merge_plan\n",
+        "FROM main.hackhub.hack_merge_recommendations"
+      ]
+    },
+    {
+      "name": "winners",
+      "displayName": "Winners journey",
+      "queryLines": [
+        "SELECT w.quarter, w.award, coalesce(w.place, 4) AS place, CASE w.place WHEN 1 THEN '1st' WHEN 2 THEN '2nd' WHEN 3 THEN '3rd' ELSE 'Award' END AS place_label, c.title, c.team, c.wiki_url, c.impact_score,\n",
+        "  CASE WHEN c.follow_on IS NOT NULL THEN 'Grew into later work' ELSE 'Not traced yet' END AS status,\n",
+        "  coalesce(c.follow_on, 'No later hack found yet (Jira/GitHub/launch signals not connected)') AS journey\n",
+        "FROM main.hackhub.hack_winners w\n",
+        "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
+        "WHERE w.is_winner"
+      ]
+    },
+    {
+      "name": "lineage",
+      "displayName": "Lineage",
+      "queryLines": [
+        "SELECT from_quarter, from_title, to_quarter, to_title, link_type, similarity, array_join(shared_builders, ', ') AS shared_builders\n",
+        "FROM main.hackhub.hack_lineage"
+      ]
+    },
+    {
+      "name": "special",
+      "displayName": "Special mention",
+      "queryLines": [
+        "SELECT quarter, title, team, wiki_url, impact_score, follow_on, summary\n",
+        "FROM main.hackhub.v_hack_catalog\n",
+        "WHERE NOT coalesce(is_winner, false) AND follow_points > 0\n",
+        "  AND quarter IN (SELECT DISTINCT quarter FROM main.hackhub.hack_winners)"
+      ]
+    },
+    {
+      "name": "recognition",
+      "displayName": "Winners and special mention",
+      "queryLines": [
+        "SELECT CASE WHEN w.award LIKE 'Overall winner%' THEN 'Overall winner' WHEN w.award = 'Judges choice' THEN 'Judges choice'\n",
+        "            WHEN w.award LIKE 'Popular vote%' THEN 'Popular vote' WHEN w.award = 'Honorable mention' THEN 'Honorable mention'\n",
+        "            ELSE 'Special award' END AS recognition,\n",
+        "  c.quarter, c.title, c.team, w.award, c.impact_score,\n",
+        "  coalesce(c.follow_on, 'Not traced yet') AS what_happened_next, c.wiki_url, c.video_url\n",
+        "FROM main.hackhub.hack_winners w\n",
+        "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
+        "UNION ALL\n",
+        "SELECT 'Special mention' AS recognition, quarter, title, team, 'Special mention' AS award, impact_score,\n",
+        "  follow_on AS what_happened_next, wiki_url, video_url\n",
+        "FROM main.hackhub.v_hack_catalog\n",
+        "WHERE NOT coalesce(is_winner, false) AND follow_points > 0\n",
+        "  AND quarter IN (SELECT DISTINCT quarter FROM main.hackhub.hack_winners)\n",
+        "UNION ALL\n",
+        "SELECT 'Outside impact' AS recognition, c.quarter, c.title, c.team, 'Outside impact' AS award, c.impact_score,\n",
+        "  v.outside_evidence AS what_happened_next, c.wiki_url, c.video_url\n",
+        "FROM main.hackhub.v_hack_impact_evidence v\n",
+        "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
+        "WHERE v.outside_signals > 0"
+      ]
+    },
+    {
+      "name": "evidence",
+      "displayName": "Impact evidence",
+      "queryLines": [
+        "SELECT CASE WHEN e.outside_hackathon AND e.confirmed THEN 'Outside: confirmed' WHEN e.outside_hackathon THEN 'Outside: not verified'\n",
+        "            ELSE 'In the hackathon' END AS evidence_status,\n",
+        "  CASE e.signal_type WHEN 'shipped' THEN 'Shipped' WHEN 'adoption' THEN 'Adoption' WHEN 'reuse' THEN 'Picked up by another team'\n",
+        "       WHEN 'field_demand' THEN 'Field demand' WHEN 'internal_usage' THEN 'Internal usage' WHEN 'awareness' THEN 'Awareness'\n",
+        "       WHEN 'award' THEN 'Award' WHEN 'continued' THEN 'Continued by the same team' WHEN 'idea_reused' THEN 'Idea picked up again'\n",
+        "       ELSE e.signal_type END AS signal,\n",
+        "  coalesce(c.quarter, e.quarter) AS quarter, coalesce(c.title, e.title) AS title, c.team, c.wiki_url,\n",
+        "  e.source, e.description, e.metric, e.value, e.observed_at, e.evidence_url, e.match_note\n",
+        "FROM main.hackhub.hack_impact_evidence e\n",
+        "LEFT JOIN main.hackhub.v_hack_catalog c USING (project_id)"
+      ]
+    },
+    {
+      "name": "evidence_mv",
+      "displayName": "Impact evidence (metric view)",
+      "config": {
+        "version": "1.1",
+        "source": "main.hackhub.hack_impact_evidence",
+        "dimensions": [
+          {
+            "name": "Quarter",
+            "expr": "quarter"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Hacks with outside impact",
+            "expr": "COUNT(DISTINCT project_id) FILTER (WHERE outside_hackathon AND confirmed)"
+          },
+          {
+            "name": "Hacks shipped",
+            "expr": "COUNT(DISTINCT project_id) FILTER (WHERE outside_hackathon AND confirmed AND signal_type = 'shipped')"
+          },
+          {
+            "name": "Unverified outside evidence",
+            "expr": "COUNT(1) FILTER (WHERE outside_hackathon AND NOT confirmed)"
+          },
+          {
+            "name": "Hacks with hackathon evidence",
+            "expr": "COUNT(DISTINCT project_id) FILTER (WHERE NOT outside_hackathon)"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "quarter_review",
+      "displayName": "Quarter review",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_q",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Quarter review\n",
+                "Pick a quarter to see what was built, who won and which hacks could be merged. Summaries, themes and merge ideas are AI-generated from project titles, categories and teams."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "quarterfilter",
+            "queries": [
+              {
+                "name": "q_hacks",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "Quarter",
+                      "expression": "`Quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_list",
+                "query": {
+                  "datasetName": "hack_list",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_merge",
+                "query": {
+                  "datasetName": "merge",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_win",
+                "query": {
+                  "datasetName": "winners",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Quarter"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Quarter",
+                    "queryName": "q_hacks"
+                  },
+                  {
+                    "fieldName": "quarter",
+                    "queryName": "q_list"
+                  },
+                  {
+                    "fieldName": "quarter",
+                    "queryName": "q_merge"
+                  },
+                  {
+                    "fieldName": "quarter",
+                    "queryName": "q_win"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "2026-Q3"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_hacks",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "hacks",
+                      "expression": "MEASURE(`Hacks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Hacks submitted",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "hacks",
+                  "displayName": "Hacks"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_winners",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "winners",
+                      "expression": "MEASURE(`Winners`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Award winners",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "winners",
+                  "displayName": "Winners"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_themes",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "themes",
+                      "expression": "MEASURE(`Themes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Product themes",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "themes",
+                  "displayName": "Themes"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_follow",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "follow",
+                      "expression": "MEASURE(`Hacks with follow-on`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Hacks with follow-on work",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "follow",
+                  "displayName": "With follow-on"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "by_category",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "Category",
+                      "expression": "`Category`"
+                    },
+                    {
+                      "name": "hacks",
+                      "expression": "MEASURE(`Hacks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Hacks by category",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "hacks"
+                      }
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "hacks",
+                  "displayName": "Hacks",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "by_theme",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hacks",
+                  "fields": [
+                    {
+                      "name": "Theme",
+                      "expression": "`Theme`"
+                    },
+                    {
+                      "name": "hacks",
+                      "expression": "MEASURE(`Hacks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Hacks by product theme (AI)",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Theme",
+                  "displayName": "Theme",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 12
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "hacks"
+                      }
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "hacks",
+                  "displayName": "Hacks",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "quarter_winners",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "winners",
+                  "fields": [
+                    {
+                      "name": "award",
+                      "expression": "`award`"
+                    },
+                    {
+                      "name": "place",
+                      "expression": "`place_label`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "wiki_url",
+                      "expression": "`wiki_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Winning projects",
+                "showTitle": true,
+                "description": "Empty for a quarter whose winners are not announced or not loaded yet (2026-Q4 winners: Jan 13, 2027)."
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "place",
+                    "displayName": "Place"
+                  },
+                  {
+                    "fieldName": "award",
+                    "displayName": "Award"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "wiki_url",
+                    "displayName": "Wiki"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
+                  },
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 1
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "merge_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "merge",
+                  "fields": [
+                    {
+                      "name": "theme",
+                      "expression": "`theme`"
+                    },
+                    {
+                      "name": "relation",
+                      "expression": "`relation`"
+                    },
+                    {
+                      "name": "combined_name",
+                      "expression": "`combined_name`"
+                    },
+                    {
+                      "name": "projects",
+                      "expression": "`projects`"
+                    },
+                    {
+                      "name": "rationale",
+                      "expression": "`rationale`"
+                    },
+                    {
+                      "name": "merge_plan",
+                      "expression": "`merge_plan`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Hacks to merge (AI suggestions)",
+                "showTitle": true,
+                "description": "overlap = same problem, merge into one; complement = parts of one larger product."
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "theme",
+                    "displayName": "Theme"
+                  },
+                  {
+                    "fieldName": "relation",
+                    "displayName": "Relation"
+                  },
+                  {
+                    "fieldName": "combined_name",
+                    "displayName": "Combined product"
+                  },
+                  {
+                    "fieldName": "projects",
+                    "displayName": "Hacks"
+                  },
+                  {
+                    "fieldName": "rationale",
+                    "displayName": "Why"
+                  },
+                  {
+                    "fieldName": "merge_plan",
+                    "displayName": "How to merge"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 1
+                    }
+                  },
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "all_hacks",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "hack_list",
+                  "fields": [
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "theme",
+                      "expression": "`theme`"
+                    },
+                    {
+                      "name": "summary",
+                      "expression": "`summary`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "wiki_url",
+                      "expression": "`wiki_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "All hacks this quarter",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "theme",
+                    "displayName": "Theme"
+                  },
+                  {
+                    "fieldName": "summary",
+                    "displayName": "AI summary"
+                  },
+                  {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "wiki_url",
+                    "displayName": "Wiki"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 2
+                    }
+                  },
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
+                  }
+                ]
+              },
+              "rowsPerPage": 25,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "winners_journey",
+      "displayName": "Winners journey",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_w",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Winners journey\n",
+                "Every award winner and what happened next. Today a hack's journey is traced through later hackathon projects (same team or very similar idea); Jira, GitHub and launch signals are the next sources to connect."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "status_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "winners",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "n",
+                      "expression": "COUNT(`title`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Winners by what happened next",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "n",
+                  "displayName": "Winners",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "lineage_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "lineage",
+                  "fields": [
+                    {
+                      "name": "from_quarter",
+                      "expression": "`from_quarter`"
+                    },
+                    {
+                      "name": "from_title",
+                      "expression": "`from_title`"
+                    },
+                    {
+                      "name": "to_quarter",
+                      "expression": "`to_quarter`"
+                    },
+                    {
+                      "name": "to_title",
+                      "expression": "`to_title`"
+                    },
+                    {
+                      "name": "link_type",
+                      "expression": "`link_type`"
+                    },
+                    {
+                      "name": "similarity",
+                      "expression": "`similarity`"
+                    },
+                    {
+                      "name": "shared_builders",
+                      "expression": "`shared_builders`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "How hacks grew: earlier hack -> later hack",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "from_quarter",
+                    "displayName": "From"
+                  },
+                  {
+                    "fieldName": "from_title",
+                    "displayName": "Earlier hack"
+                  },
+                  {
+                    "fieldName": "to_quarter",
+                    "displayName": "To"
+                  },
+                  {
+                    "fieldName": "to_title",
+                    "displayName": "Later hack"
+                  },
+                  {
+                    "fieldName": "link_type",
+                    "displayName": "Link"
+                  },
+                  {
+                    "fieldName": "similarity",
+                    "displayName": "Similarity"
+                  },
+                  {
+                    "fieldName": "shared_builders",
+                    "displayName": "Shared builders"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 4
+                    }
+                  },
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 5
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "winners_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "winners",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    },
+                    {
+                      "name": "award",
+                      "expression": "`award`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "journey",
+                      "expression": "`journey`"
+                    },
+                    {
+                      "name": "impact_score",
+                      "expression": "`impact_score`"
+                    },
+                    {
+                      "name": "wiki_url",
+                      "expression": "`wiki_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "All winners",
+                "showTitle": true,
+                "description": "impact_score v1 = award points + follow-on points (placeholder definition)."
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "quarter",
+                    "displayName": "Quarter"
+                  },
+                  {
+                    "fieldName": "award",
+                    "displayName": "Award"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "journey",
+                    "displayName": "Journey"
+                  },
+                  {
+                    "fieldName": "impact_score",
+                    "displayName": "Impact v1"
+                  },
+                  {
+                    "fieldName": "wiki_url",
+                    "displayName": "Wiki"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 6
+                    }
+                  }
+                ]
+              },
+              "rowsPerPage": 25,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "special_mention",
+      "displayName": "Special mention",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_s",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Special mention: impact without a trophy\n",
+                "Hacks that did not win but kept growing: other teams built on the idea in a later hackathon. As Jira, GitHub and launch signals are connected, this list will include hacks that shipped outside the hackathon."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "special_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "special",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "impact_score",
+                      "expression": "`impact_score`"
+                    },
+                    {
+                      "name": "follow_on",
+                      "expression": "`follow_on`"
+                    },
+                    {
+                      "name": "wiki_url",
+                      "expression": "`wiki_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Non-winners with follow-on impact",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "quarter",
+                    "displayName": "Quarter"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "impact_score",
+                    "displayName": "Impact v1"
+                  },
+                  {
+                    "fieldName": "follow_on",
+                    "displayName": "Evidence"
+                  },
+                  {
+                    "fieldName": "wiki_url",
+                    "displayName": "Wiki"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 3
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "recognition_page",
+      "displayName": "Winners & special mention",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_r",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Winners & special mention\n",
+                "Use **Show** to pick labels: Overall winner, Judges choice, Popular vote, Special award, Honorable mention, Special mention. Special mention = non-winners whose idea was continued or picked up in a later hackathon (impact score v1); only quarters whose winners are loaded."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "show_filter",
+            "queries": [
+              {
+                "name": "q_rec",
+                "query": {
+                  "datasetName": "recognition",
+                  "fields": [
+                    {
+                      "name": "recognition",
+                      "expression": "`recognition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Show"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "recognition",
+                    "queryName": "q_rec"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Outside impact"
+                      },
+                      {
+                        "value": "Overall winner"
+                      },
+                      {
+                        "value": "Judges choice"
+                      },
+                      {
+                        "value": "Popular vote"
+                      },
+                      {
+                        "value": "Special award"
+                      },
+                      {
+                        "value": "Honorable mention"
+                      },
+                      {
+                        "value": "Special mention"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rec_quarter_filter",
+            "queries": [
+              {
+                "name": "q_recq",
+                "query": {
+                  "datasetName": "recognition",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Quarter"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "quarter",
+                    "queryName": "q_recq"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rec_by_quarter",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "recognition",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    },
+                    {
+                      "name": "recognition",
+                      "expression": "`recognition`"
+                    },
+                    {
+                      "name": "hacks",
+                      "expression": "COUNT(`title`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Recognized hacks by quarter",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "quarter",
+                  "displayName": "Quarter",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "hacks",
+                  "displayName": "Hacks",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "recognition",
+                  "displayName": "Recognition",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rec_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "recognition",
+                  "fields": [
+                    {
+                      "name": "recognition",
+                      "expression": "`recognition`"
+                    },
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "award",
+                      "expression": "`award`"
+                    },
+                    {
+                      "name": "impact_score",
+                      "expression": "`impact_score`"
+                    },
+                    {
+                      "name": "what_happened_next",
+                      "expression": "`what_happened_next`"
+                    },
+                    {
+                      "name": "wiki_url",
+                      "expression": "`wiki_url`"
+                    },
+                    {
+                      "name": "video_url",
+                      "expression": "`video_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Recognized hacks",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "recognition",
+                    "displayName": "Recognition"
+                  },
+                  {
+                    "fieldName": "quarter",
+                    "displayName": "Quarter"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "award",
+                    "displayName": "Award"
+                  },
+                  {
+                    "fieldName": "impact_score",
+                    "displayName": "Impact v1"
+                  },
+                  {
+                    "fieldName": "what_happened_next",
+                    "displayName": "What happened next"
+                  },
+                  {
+                    "fieldName": "wiki_url",
+                    "displayName": "Wiki"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 1
+                    }
+                  },
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 5
+                    }
+                  }
+                ]
+              },
+              "rowsPerPage": 25,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "evidence_page",
+      "displayName": "Impact evidence",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_e",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Impact evidence\n",
+                "What each hack led to. **Outside the hackathon**: shipped, used by customer accounts or teams, picked up by other teams, field demand, awareness; added by organizers and hack owners (raw/evidence) and counted only when confirmed. **In the hackathon**: awards and later hacks that continued or reused the idea."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ev_status_filter",
+            "queries": [
+              {
+                "name": "q_evs",
+                "query": {
+                  "datasetName": "evidence",
+                  "fields": [
+                    {
+                      "name": "evidence_status",
+                      "expression": "`evidence_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Evidence"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "evidence_status",
+                    "queryName": "q_evs"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ev_quarter_filter",
+            "queries": [
+              {
+                "name": "q_evq",
+                "query": {
+                  "datasetName": "evidence",
+                  "fields": [
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_evq_mv",
+                "query": {
+                  "datasetName": "evidence_mv",
+                  "fields": [
+                    {
+                      "name": "Quarter",
+                      "expression": "`Quarter`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Quarter"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "quarter",
+                    "queryName": "q_evq"
+                  },
+                  {
+                    "fieldName": "Quarter",
+                    "queryName": "q_evq_mv"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_outside",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence_mv",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "MEASURE(`Hacks with outside impact`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Hacks with confirmed outside impact",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Hacks"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_shipped",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence_mv",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "MEASURE(`Hacks shipped`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Hacks shipped (confirmed)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Hacks"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_unverified",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence_mv",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "MEASURE(`Unverified outside evidence`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Outside evidence to verify",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Rows"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_hack_ev",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence_mv",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "MEASURE(`Hacks with hackathon evidence`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Hacks with awards or later hacks",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Hacks"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "ev_by_signal",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence",
+                  "fields": [
+                    {
+                      "name": "signal",
+                      "expression": "`signal`"
+                    },
+                    {
+                      "name": "evidence_status",
+                      "expression": "`evidence_status`"
+                    },
+                    {
+                      "name": "n",
+                      "expression": "COUNT(`title`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Evidence by signal",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "signal",
+                  "displayName": "Signal",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "n"
+                      }
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "n",
+                  "displayName": "Evidence rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "evidence_status",
+                  "displayName": "Evidence",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "ev_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "evidence",
+                  "fields": [
+                    {
+                      "name": "evidence_status",
+                      "expression": "`evidence_status`"
+                    },
+                    {
+                      "name": "quarter",
+                      "expression": "`quarter`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "signal",
+                      "expression": "`signal`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "description",
+                      "expression": "`description`"
+                    },
+                    {
+                      "name": "observed_at",
+                      "expression": "`observed_at`"
+                    },
+                    {
+                      "name": "evidence_url",
+                      "expression": "`evidence_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "All evidence",
+                "showTitle": true,
+                "description": "Outside rows count only when confirmed. Rows with no hack (unmatched quarter/title) are listed with their CSV title."
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "evidence_status",
+                    "displayName": "Evidence"
+                  },
+                  {
+                    "fieldName": "quarter",
+                    "displayName": "Quarter"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "signal",
+                    "displayName": "Signal"
+                  },
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "description",
+                    "displayName": "Details"
+                  },
+                  {
+                    "fieldName": "observed_at",
+                    "displayName": "Seen"
+                  },
+                  {
+                    "fieldName": "evidence_url",
+                    "displayName": "Link"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 0
+                    }
+                  },
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 1
+                    }
+                  }
+                ]
+              },
+              "rowsPerPage": 25,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "genieSpace": {
+      "overrideId": "<GENIE_SPACE_ID>",
+      "enablementMode": "ENABLED"
+    }
+  }
+}

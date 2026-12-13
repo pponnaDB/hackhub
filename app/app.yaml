@@ -1,0 +1,23 @@
+command:
+  - streamlit
+  - run
+  - app.py
+  - --server.headless=true
+  - --client.toolbarMode=minimal
+env:
+  - name: HACKHUB_WAREHOUSE_ID
+    value: <WAREHOUSE_ID>
+  - name: HACKHUB_GENIE_SPACE_ID
+    value: <GENIE_SPACE_ID>
+  - name: HACKHUB_SCHEMA
+    value: <catalog>.hackhub
+  - name: HACKHUB_DASHBOARD_ID
+    value: <DASHBOARD_ID>
+  - name: HACKHUB_SLACK_CHANNEL_URL
+    value: https://your-workspace.slack.com/archives/<HACKATHON_CHANNEL_ID>
+  - name: HACKHUB_BUG_REPORT_URL
+    value: https://your-workspace.slack.com/team/<OWNER_SLACK_USER_ID>
+  - name: HACKHUB_WIKI_URL
+    value: https://your-company.atlassian.net/wiki/spaces/HACK
+  - name: HACKHUB_OWNER
+    value: <Your name>
