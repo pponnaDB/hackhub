@@ -73,14 +73,6 @@
       ]
     },
     {
-      "name": "lineage",
-      "displayName": "Lineage",
-      "queryLines": [
-        "SELECT from_quarter, from_title, to_quarter, to_title, link_type, similarity, array_join(shared_builders, ', ') AS shared_builders\n",
-        "FROM main.hackhub.hack_lineage"
-      ]
-    },
-    {
       "name": "recognition",
       "displayName": "Winners and special mention",
       "queryLines": [
@@ -88,18 +80,19 @@
         "            WHEN w.award LIKE 'Popular vote%' THEN 'Popular vote' WHEN w.award = 'Honorable mention' THEN 'Honorable mention'\n",
         "            ELSE 'Special award' END AS recognition,\n",
         "  c.quarter, c.title, c.team, w.award, c.impact_score,\n",
-        "  coalesce(c.follow_on, 'Not traced yet') AS what_happened_next, c.wiki_url, c.video_url\n",
+        "  coalesce(c.follow_on, 'Not traced yet') AS what_happened_next, c.wiki_url, c.video_url,\n",
+        "  CASE WHEN c.follow_on IS NOT NULL THEN 'Grew into later work' ELSE 'Not traced yet' END AS status\n",
         "FROM main.hackhub.hack_winners w\n",
         "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
         "UNION ALL\n",
         "SELECT 'Special mention' AS recognition, quarter, title, team, 'Special mention' AS award, impact_score,\n",
-        "  follow_on AS what_happened_next, wiki_url, video_url\n",
+        "  follow_on AS what_happened_next, wiki_url, video_url, 'Grew into later work' AS status\n",
         "FROM main.hackhub.v_hack_catalog\n",
         "WHERE NOT coalesce(is_winner, false) AND follow_points > 0\n",
         "  AND quarter IN (SELECT DISTINCT quarter FROM main.hackhub.hack_winners)\n",
         "UNION ALL\n",
         "SELECT 'Outside impact' AS recognition, c.quarter, c.title, c.team, 'Outside impact' AS award, c.impact_score,\n",
-        "  v.outside_evidence AS what_happened_next, c.wiki_url, c.video_url\n",
+        "  v.outside_evidence AS what_happened_next, c.wiki_url, c.video_url, 'Outside impact (confirmed)' AS status\n",
         "FROM main.hackhub.v_hack_impact_evidence v\n",
         "JOIN main.hackhub.v_hack_catalog c USING (project_id)\n",
         "WHERE v.outside_signals > 0"
@@ -880,316 +873,16 @@
       "layoutVersion": "GRID_V1"
     },
     {
-      "name": "winners_journey",
-      "displayName": "Winners journey",
-      "layout": [
-        {
-          "widget": {
-            "name": "title_w",
-            "multilineTextboxSpec": {
-              "lines": [
-                "## Winners journey\n",
-                "Every award winner and what happened next. Today a hack's journey is traced through later hackathon projects (same team or very similar idea); Jira, GitHub and launch signals are the next sources to connect."
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "status_bar",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "winners",
-                  "fields": [
-                    {
-                      "name": "status",
-                      "expression": "`status`"
-                    },
-                    {
-                      "name": "n",
-                      "expression": "COUNT(`title`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "frame": {
-                "title": "Winners by what happened next",
-                "showTitle": true
-              },
-              "encodings": {
-                "x": {
-                  "fieldName": "status",
-                  "displayName": "Status",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "fieldName": "n",
-                  "displayName": "Winners",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 4,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "lineage_table",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "lineage",
-                  "fields": [
-                    {
-                      "name": "from_quarter",
-                      "expression": "`from_quarter`"
-                    },
-                    {
-                      "name": "from_title",
-                      "expression": "`from_title`"
-                    },
-                    {
-                      "name": "to_quarter",
-                      "expression": "`to_quarter`"
-                    },
-                    {
-                      "name": "to_title",
-                      "expression": "`to_title`"
-                    },
-                    {
-                      "name": "link_type",
-                      "expression": "`link_type`"
-                    },
-                    {
-                      "name": "similarity",
-                      "expression": "`similarity`"
-                    },
-                    {
-                      "name": "shared_builders",
-                      "expression": "`shared_builders`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "frame": {
-                "title": "How hacks grew: earlier hack -> later hack",
-                "showTitle": true
-              },
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "from_quarter",
-                    "displayName": "From"
-                  },
-                  {
-                    "fieldName": "from_title",
-                    "displayName": "Earlier hack"
-                  },
-                  {
-                    "fieldName": "to_quarter",
-                    "displayName": "To"
-                  },
-                  {
-                    "fieldName": "to_title",
-                    "displayName": "Later hack"
-                  },
-                  {
-                    "fieldName": "link_type",
-                    "displayName": "Link"
-                  },
-                  {
-                    "fieldName": "similarity",
-                    "displayName": "Similarity"
-                  },
-                  {
-                    "fieldName": "shared_builders",
-                    "displayName": "Shared builders"
-                  }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column",
-                    "field": {
-                      "index": 4
-                    }
-                  },
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 5
-                    }
-                  }
-                ]
-              },
-              "data": {
-                "queryName": "main"
-              }
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 2,
-            "width": 8,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "winners_table",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "winners",
-                  "fields": [
-                    {
-                      "name": "quarter",
-                      "expression": "`quarter`"
-                    },
-                    {
-                      "name": "award",
-                      "expression": "`award`"
-                    },
-                    {
-                      "name": "title",
-                      "expression": "`title`"
-                    },
-                    {
-                      "name": "team",
-                      "expression": "`team`"
-                    },
-                    {
-                      "name": "status",
-                      "expression": "`status`"
-                    },
-                    {
-                      "name": "journey",
-                      "expression": "`journey`"
-                    },
-                    {
-                      "name": "impact_score",
-                      "expression": "`impact_score`"
-                    },
-                    {
-                      "name": "wiki_url",
-                      "expression": "`wiki_url`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "frame": {
-                "title": "All winners",
-                "showTitle": true,
-                "description": "impact_score v1 = award points + follow-on points (placeholder definition)."
-              },
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "quarter",
-                    "displayName": "Quarter"
-                  },
-                  {
-                    "fieldName": "award",
-                    "displayName": "Award"
-                  },
-                  {
-                    "fieldName": "title",
-                    "displayName": "Project"
-                  },
-                  {
-                    "fieldName": "team",
-                    "displayName": "Team"
-                  },
-                  {
-                    "fieldName": "status",
-                    "displayName": "Status"
-                  },
-                  {
-                    "fieldName": "journey",
-                    "displayName": "Journey"
-                  },
-                  {
-                    "fieldName": "impact_score",
-                    "displayName": "Impact v1"
-                  },
-                  {
-                    "fieldName": "wiki_url",
-                    "displayName": "Wiki"
-                  }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 6
-                    }
-                  }
-                ]
-              },
-              "rowsPerPage": 25,
-              "data": {
-                "queryName": "main"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 8,
-            "width": 12,
-            "height": 10
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
-    },
-    {
       "name": "recognition_page",
-      "displayName": "Winners & special mention",
+      "displayName": "Winners journey",
       "layout": [
         {
           "widget": {
             "name": "title_r",
             "multilineTextboxSpec": {
               "lines": [
-                "## Winners & special mention\n",
-                "Use **Show** to pick labels: Overall winner, Judges choice, Popular vote, Special award, Honorable mention, Special mention. Special mention = non-winners whose idea was continued or picked up in a later hackathon (impact score v1); only quarters whose winners are loaded."
+                "## Winners journey\n",
+                "Every recognized hack and what happened next. Use **Show** to pick labels: Outside impact, Overall winner, Judges choice, Popular vote, Special award, Honorable mention, Special mention (non-winners whose idea was continued or picked up in a later hackathon; impact score v1). Only quarters whose winners are loaded. Every earlier-to-later hack link is on the Impact evidence page."
               ]
             }
           },
@@ -1378,7 +1071,75 @@
           "position": {
             "x": 0,
             "y": 2,
-            "width": 12,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rec_status",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "recognition",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "recognition",
+                      "expression": "`recognition`"
+                    },
+                    {
+                      "name": "hacks",
+                      "expression": "COUNT(`title`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "What happened next",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "hacks",
+                  "displayName": "Hacks",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "recognition",
+                  "displayName": "Recognition",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
             "height": 5
           }
         },
@@ -1426,6 +1187,10 @@
                     {
                       "name": "video_url",
                       "expression": "`video_url`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
                     }
                   ],
                   "disaggregated": true
@@ -1437,7 +1202,8 @@
               "widgetType": "table",
               "frame": {
                 "title": "Recognized hacks",
-                "showTitle": true
+                "showTitle": true,
+                "description": "impact_score v1 = award points + follow-on points (placeholder definition)."
               },
               "encodings": {
                 "columns": [
@@ -1454,8 +1220,16 @@
                     "displayName": "Project"
                   },
                   {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
                     "fieldName": "award",
                     "displayName": "Award"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
                   },
                   {
                     "fieldName": "impact_score",
@@ -1480,7 +1254,7 @@
                   {
                     "by": "column-reversed",
                     "field": {
-                      "index": 5
+                      "index": 6
                     }
                   }
                 ]
