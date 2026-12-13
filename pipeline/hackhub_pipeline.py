@@ -59,7 +59,6 @@ WINNERS = """
 2026-Q3|q3-2026-sample-special|Sample Special Award Hack|Special: Most Minutes Saved for Customers||Robin Green
 """
 
-
 def parse(block, cols):
     return [dict(zip(cols, [c.strip() or None for c in l.split("|")])) for l in block.strip().splitlines()]
 
@@ -87,6 +86,7 @@ if glob.glob(f"{RAW_VOLUME}/winners/*.csv"):
    .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable("bronze_winners"))
 print(spark.table("bronze_winners").count(), "winner rows in bronze_winners")
 print(len(rows), "seed projects,", len(win), "winner rows")
+
 # COMMAND ----------
 
 # DBTITLE 1,Bronze: the hackathon project list sheet export (all quarters, when uploaded)

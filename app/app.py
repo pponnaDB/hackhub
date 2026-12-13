@@ -1,4 +1,4 @@
-"""HackHub (HackHub): search Databricks hackathon projects, reach the builders on Slack,
+"""HackHub: search Databricks hackathon projects, reach the builders on Slack,
 find hacks to merge, and see what happened after the hackathon.
 
 Data: Unity Catalog schema HACKHUB_SCHEMA (built by hackhub/pipeline/hackhub_pipeline).
@@ -482,7 +482,7 @@ RECOGNITION = {
     "Judges choice": "Picked by the judges.",
     "Popular vote": "Most votes from employees.",
     "Special award": "Category prizes, e.g. Most Minutes Saved for Customers, Make Databricks Simple, Best use of ML, Genie.",
-    "Honorable mention": "Called out by the judges without a prize .",
+    "Honorable mention": "Called out by the judges without a prize.",
     "Special mention": "Non-winners whose idea was continued or picked up in a later hackathon (impact score v1).",
 }
 
