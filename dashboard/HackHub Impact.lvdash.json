@@ -2121,9 +2121,88 @@
     }
   ],
   "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F5F7F8",
+        "dark": "#11171C"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1B2228"
+      },
+      "widgetBorderColor": {
+        "light": "#E3E7EA",
+        "dark": "#2C353D"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#077A9D",
+        "#FFAB00",
+        "#00A972",
+        "#FF3621",
+        "#8BCAE7",
+        "#AB4057",
+        "#99DDB4",
+        "#FCA4A1",
+        "#919191",
+        "#BF7080"
+      ],
+      "fontFamily": "Inter",
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#11171C",
+            "dark": "#E8ECF0"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "widgetTitle": {
+          "fontSize": 14,
+          "fontWeight": 600
+        },
+        "widgetDescription": {
+          "fontSize": 12,
+          "fontWeight": 400
+        },
+        "fieldTitle": {
+          "fontColor": {
+            "light": "#11171C",
+            "dark": "#E8ECF0"
+          },
+          "fontSize": 12,
+          "fontWeight": 600
+        },
+        "fieldValue": {
+          "fontColor": {
+            "light": "#11171C",
+            "dark": "#E8ECF0"
+          },
+          "fontSize": 12,
+          "fontWeight": 400
+        }
+      },
+      "gridLineColor": {
+        "light": "#E3E7EA",
+        "dark": "#2C353D"
+      },
+      "axisLineColor": {
+        "light": "#B0B4B6",
+        "dark": "#4A545C"
+      }
+    },
     "genieSpace": {
       "overrideId": "<GENIE_SPACE_ID>",
       "enablementMode": "ENABLED"
-    }
+    },
+    "applyModeEnabled": false
   }
 }
