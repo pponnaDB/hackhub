@@ -12,7 +12,7 @@ an AI/BI dashboard shows impact, and a Streamlit Databricks App puts it together
 | --- | --- |
 | `pipeline/hackhub_pipeline` | Pipeline notebook: bronze (raw sources) -> silver (`hack_projects`, `hack_builders`, `hack_winners`) -> gold (AI summaries and themes, similar hacks, merge advice, lineage across quarters, impact score, impact evidence) -> serving views |
 | `app/` | Databricks App (Streamlit): `app.py`, `app.yaml` (settings), `requirements.txt` |
-| `dashboard/HackHub Impact.lvdash.json` | AI/BI dashboard: quarter review, winners journey, special mention, winners & special mention, impact evidence |
+| `dashboard/HackHub Impact.lvdash.json` | AI/BI dashboard: quarter review, winners journey, winners & special mention, impact evidence |
 | `genie/hackhub_genie_space.json` | Genie agent config: tables, instructions, example questions and SQL |
 | `jobs/hackhub_pipeline_quarterly.json` | Job that runs the pipeline every quarter |
 | `data/evidence_template.csv` | Template for impact evidence from outside the hackathon |
